@@ -31,4 +31,8 @@ def preguntar():
     return jsonify(resultado)
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    # Render asigna el puerto en la variable de entorno PORT. Si no existe, usa 5000 para local.
+    port = int(os.environ.get("PORT", 5000))
+    print(f"🚀 Servidor iniciado en el puerto {port}")
+    # Escuchar en 0.0.0.0 es obligatorio para que Render detecte la app
+    serve(app, host='0.0.0.0', port=port, threads=8)
