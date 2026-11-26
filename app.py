@@ -33,7 +33,5 @@ def preguntar():
     return jsonify(resultado)
 
 if __name__ == "__main__":
-    # Render asigna el puerto en la variable de entorno PORT
     port = int(os.environ.get("PORT", 5000))
-    print(f"🚀 Servidor iniciado en el puerto {port}")
     serve(app, host='0.0.0.0', port=port, threads=8)

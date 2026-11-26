@@ -1,1 +1,1 @@
-web: python app.py
+web: python ingesta.py && python app.py
