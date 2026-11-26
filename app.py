@@ -32,6 +32,22 @@ def preguntar():
     resultado = bot.responder(pregunta)
     return jsonify(resultado)
 
+# ... (tu código de Flask y las rutas) ...
+
+# --- INICIO DEL BLOQUE DE AUTO-INGESTA ---
+# Si la carpeta chroma_db no existe en el servidor, la creamos
+if not os.path.exists("chroma_db"):
+    print("🔨 Construyendo base de datos por primera vez en el servidor...")
+    import ingesta
+    ingesta.construir_base_vectorial("data")
+    print("✅ Base de datos creada.")
+# --- FIN DEL BLOQUE ---
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", 5000))
+    print(f"🚀 Servidor iniciado en el puerto {port}")
+    serve(app, host='0.0.0.0', port=port, threads=8)
+
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
     serve(app, host='0.0.0.0', port=port, threads=8)
