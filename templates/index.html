@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Asistente Académico UPP</title>
+  <style>
+    :root {
+      --primario: #6a1b9a;
+      --secundario: #4a148c;
+      --fondo: #f0f2f5;
+      --blanco: #ffffff;
+      --texto: #1a1a1a;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+   body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background-color: var(--fondo);
+      color: var(--texto);
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      margin: 0;
+      overflow: hidden; /* Importante: evita el scroll en la página entera */
+    }
+    header {
+      background: linear-gradient(135deg, var(--primario), var(--secundario));
+      color: var(--blanco);
+      padding: 1rem 1.5rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      z-index: 10;
+    }
+    .avatar {
+      width: 45px;
+      height: 45px;
+      background: white;
+      border-radius: 50%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      font-size: 1.5rem;
+      color: var(--primario);
+    }
+    header h1 { font-size: 1.2rem; font-weight: 600; }
+    header p { font-size: 0.85rem; opacity: 0.85; }
+    
+    main {
+      flex: 1; /* Ocupa todo el espacio vertical restante */
+      display: flex;
+      flex-direction: column;
+      max-width: 900px;
+      width: 100%;
+      margin: 0 auto;
+      background: var(--blanco);
+      box-shadow: 0 0 20px rgba(0,0,0,0.05);
+      overflow: hidden; /* Contiene el scroll dentro del chat */
+    }
+    
+   #chat {
+      flex: 1; /* Esto es la clave: le dice al chat que se expanda y ocupe el espacio de main */
+      padding: 1.5rem;
+      overflow-y: auto; /* Aquí se activa la barra de scroll */
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      background-color: #efeae2;
+    }
+    
+    article.mensaje {
+      max-width: 75%;
+      padding: 0.8rem 1rem;
+      border-radius: 10px;
+      font-size: 0.95rem;
+      line-height: 1.5;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+      animation: fadeIn 0.3s ease;
+    }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+    
+    article.mensaje.usuario {
+      background-color: #d9fdd3; /* Verde suave */
+      align-self: flex-end;
+      border-bottom-right-radius: 2px;
+    }
+    article.mensaje.bot {
+      background-color: var(--blanco);
+      align-self: flex-start;
+      border-bottom-left-radius: 2px;
+    }
+    article.mensaje .tema {
+      font-size: 0.7rem;
+      font-weight: 700;
+      color: var(--primario);
+      text-transform: uppercase;
+      margin-bottom: 0.3rem;
+      display: block;
+      letter-spacing: 0.5px;
+    }
+    mark.similitud {
+      background-color: #fff9c4;
+      color: #f57f17;
+      font-size: 0.7rem;
+      padding: 0.1rem 0.4rem;
+      border-radius: 4px;
+      margin-left: 0.5rem;
+      display: inline-block;
+      margin-top: 0.5rem;
+    }
+    
+    .entrada {
+      display: flex;
+      padding: 1rem 1.5rem;
+      background: #f0f2f5;
+      border-top: 1px solid #e0e0e0;
+      gap: 0.5rem;
+    }
+    .entrada input {
+      flex: 1;
+      padding: 0.8rem 1.2rem;
+      border: none;
+      border-radius: 25px;
+      font-size: 1rem;
+      outline: none;
+      background: var(--blanco);
+      box-shadow: inset 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .entrada button {
+      padding: 0 1.5rem;
+      background-color: var(--primario);
+      color: var(--blanco);
+      border: none;
+      border-radius: 25px;
+      font-weight: bold;
+      cursor: pointer;
+      transition: transform 0.1s;
+    }
+    .entrada button:hover { transform: scale(1.05); }
+    .entrada button:disabled { background-color: #b39ddb; cursor: not-allowed; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="avatar">🎓</div>
+    <div>
+      <h1>Asistente Académico UPP</h1>
+      <p>En línea · Resuelve tus dudas escolares</p>
+    </div>
+  </header>
+
+  <main>
+    <div id="chat" role="log" aria-live="polite">
+      <!-- Los mensajes se cargan aquí -->
+    </div>
+    <form class="entrada" onsubmit="enviar(event)">
+      <input id="pregunta" type="text" placeholder="Escribe tu duda aquí..." autocomplete="off" aria-label="Escribe tu pregunta" />
+      <button id="btn-enviar" type="submit">Enviar</button>
+    </form>
+  </main>
+
+  <script>
+    const chat = document.getElementById("chat");
+    const input = document.getElementById("pregunta");
+    const btn = document.getElementById("btn-enviar");
+
+    window.addEventListener('DOMContentLoaded', () => {
+      agregarMensaje("¡Hola! Qué gusto saludarte. Soy el asistente virtual de la UPP. Puedo ayudarte con dudas sobre tutorías, filtros académicos, exámenes, calificaciones o bajas. ¿Qué necesitas saber hoy?", "bot", null, "Bienvenida");
+    });
+
+    function agregarMensaje(texto, tipo, similitud, tema) {
+      const art = document.createElement("article");
+      art.className = "mensaje " + tipo;
+      
+      if (tema) {
+        const spanTema = document.createElement("span");
+        spanTema.className = "tema";
+        spanTema.textContent = tema;
+        art.appendChild(spanTema);
+      }
+      
+      // Convertir **texto** en negritas y saltos de línea en <br>
+      const textoHTML = texto
+        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+        .replace(/\n/g, '<br>');
+        art.innerHTML += textoHTML;
+      
+      if (similitud !== undefined && similitud !== null) {
+        const mark = document.createElement("mark");
+        mark.className = "similitud";
+        mark.textContent = "Similitud: " + similitud;
+        art.appendChild(mark);
+      }
+      
+      chat.appendChild(art);
+      chat.scrollTop = chat.scrollHeight;
+    }
+
+    async function enviar(event) {
+      if (event) event.preventDefault();
+      
+      const texto = input.value.trim();
+      if (!texto) return;
+      
+      agregarMensaje(texto, "usuario");
+      input.value = "";
+      btn.disabled = true;
+      
+      try {
+        const res = await fetch("/preguntar", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pregunta: texto })
+        });
+        const data = await res.json();
+        agregarMensaje(data.respuesta, "bot", data.similitud, data.tema);
+      } catch (e) {
+        agregarMensaje("Error de conexión con el servidor.", "bot");
+      } finally {
+        btn.disabled = false;
+        input.focus();
+      }
+    }
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey) { 
+        e.preventDefault(); 
+        enviar(); 
+      }
+    });
+  </script>
+</body>
+</html>

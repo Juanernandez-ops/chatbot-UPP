@@ -1,0 +1,201 @@
+[
+  {
+    "id": 1,
+    "categoria": "Saludos",
+       "variantes": [
+      "hola",
+      "buenos dias",
+      "buenas tardes",
+      "buenas noches",
+      "que tal",
+      "hola asistente"
+    ],
+    "respuesta": "¡Hola! Qué gusto saludarte. Soy el asistente virtual de la UPP. Puedo ayudarte con dudas sobre tutorías, filtros académicos, exámenes, calificaciones o bajas. ¿Qué necesitas saber hoy?"
+  },
+  {
+    "id": 2,
+    "categoria": "Despedidas",
+    "variantes": [
+      "adios",
+      "hasta luego",
+      "gracias",
+      "muchas gracias",
+      "me ayudaste mucho",
+      "bye"
+    ],
+    "respuesta": "¡De nada! Me alegra haber sido de ayuda. Si tienes otra duda, aquí estaré. ¡Que tengas un excelente día!"
+  },
+  {
+    "id": 3,
+    "categoria": "Tutorías",
+    "variantes": [
+      "¿Cuándo aplica un cambio de tutor?",
+      "Quiero cambiar de tutor",
+      "¿Cómo le hago para cambiar de tutor?",
+      "Me asignaron un tutor que no me gusta",
+      "Política 8.15 cambio de tutor"
+    ],
+    "respuesta": "Cambiar de tutor es posible. Según las políticas (8.15 a 8.24), puedes solicitarlo por voluntad propia, por salida de filtro o si te reincorporas de una baja. Solo tienes que hacer la solicitud durante las primeras 6 semanas de inicio del periodo escolar."
+  },
+  {
+    "id": 4,
+    "categoria": "Tutorías",
+    "variantes": [
+      "¿Qué pasa si repruebo tutoría?",
+      "Reprobé la tutoría, ¿qué hago?",
+      "¿Cómo acredito la tutoría si la reprobé?",
+      "Tengo que recursar tutoría",
+      "Trone la tutoría"
+    ],
+    "respuesta": "¡No te agobies! Si reprobaste tutoría, tienes 2 caminos: 1) Volverla a cursar en un grupo (si hay lugar y no se cruza con tus otras clases). 2) Tomar un curso en línea y enviar un oficio al CTyA con tus datos y la constancia del curso."
+  },
+  {
+    "id": 5,
+    "categoria": "Filtros Académicos",
+    "variantes": [
+      "¿Qué pasa si no aprobé más del 50% de las materias?",
+      "¿Qué hago si tengo más de tres materias reprobadas?",
+      "Me quedé en filtro académico",
+      "¿Cómo se aplican los filtros académicos?",
+      "Artículo 58 y 59"
+    ],
+    "respuesta": "Si acumulaste más del 50% de materias reprobadas o más de tres en el ciclo actual, el sistema no te dejará reinscribirte (Artículos 58 y 59). La solución es regularizarte: puedes presentar exámenes extraordinarios o recursar las materias para ya no deber más de tres."
+  },
+  {
+    "id": 6,
+    "categoria": "Filtros Académicos",
+    "variantes": [
+      "Estoy en filtro, ¿por qué no me aparecen las materias en el SIIUPP?",
+      "Aparezco activo pero sin paquete de materias",
+      "No me sale mi tira de materias",
+      "Soy estudiante irregular"
+    ],
+    "respuesta": "Si estás en filtro, pagaste tu colegiatura y apareces activo en el SIIUPP pero sin materias, es porque eres estudiante irregular. Para que te aparezca el paquete, primero debes regularizarte. Entra al módulo de reinscripción para recursar, o espera la convocatoria de exámenes extraordinarios."
+  },
+  {
+    "id": 7,
+    "categoria": "Evaluaciones",
+    "variantes": [
+      "¿Cuáles son los tipos de evaluaciones?",
+      "¿Qué es una evaluación de capacidades?",
+      "¿Qué es un examen de regularización?",
+      "¿Qué es un examen especial?",
+      "Artículo 65"
+    ],
+    "respuesta": "El reglamento (Artículo 65) nos dice que hay 4 formas de evaluarte: 1) De capacidades (para demostrar que ya sabes la materia sin haberla cursado). 2) Ordinaria (la normal del curso). 3) Regularización o extraordinario (si no pasaste la ordinaria). 4) Especial (si no pasaste la regularización dos)."
+  },
+  {
+    "id": 8,
+    "categoria": "Calificaciones",
+    "variantes": [
+      "¿Qué significa que mi calificación es parcial?",
+      "No estoy totalmente en info",
+      "¿Qué es el estatus parcial?",
+      "No me pusieron calificación final en el SIIUPP",
+      "El profe no ha subido mi calificación"
+    ],
+    "respuesta": "Si tu materia dice 'parcial' o 'no totalmente en info', significa que el profesor aún no ha firmado el acta en el sistema o hay una revisión pendiente (Artículos 89 y 90). Tienes 2 días hábiles para pedir una revisión en la Dirección de tu Programa Educativo."
+  },
+  {
+    "id": 9,
+    "categoria": "Calificaciones",
+    "variantes": [
+      "¿Qué significa NP en mi kardex?",
+      "Me pusieron No Presentó",
+      "¿Qué pasa si no presento mi examen?",
+      "Artículo 69"
+    ],
+    "respuesta": "Si en tu kardex ves 'NP', significa 'No Presentó' (Artículo 69). Esto pasa cuando no tienes ningún registro de calificación parcial o faltaste al examen. El sistema te asienta un cero automáticamente."
+  },
+  {
+    "id": 10,
+    "categoria": "Bajas",
+    "variantes": [
+      "¿Cómo doy de baja una materia?",
+      "Quiero darme de baja de la carrera",
+      "¿Dónde saco el formato de baja?",
+      "¿Cuántas bajas temporales puedo tener?",
+      "Dejar la escuela un tiempo"
+    ],
+    "respuesta": "Si necesitas darte de baja (temporal o definitiva), debes solicitarlo por escrito al DSE y tener el visto bueno de tu tutor (Artículo 100). Tienes derecho a 2 bajas temporales (máximo un año). ¡Ojo! Si pides baja después de los primeros 40 días, tus materias actuales se considerarán reprobadas."
+  },
+  {
+    "id": 11,
+    "categoria": "Quejas",
+    "variantes": [
+      "¿Cómo pongo una queja?",
+      "Tengo un problema con un profesor",
+      "¿Qué es la Comisión de Asuntos Escolares?",
+      "¿Quién resuelve los problemas académicos?",
+      "Quiero reportar una injusticia"
+    ],
+    "respuesta": "Si tienes un problema académico o con un profesor, puedes acudir a la Comisión de Asuntos Escolares (CAE). Ellos revisan tu caso (Artículos 32 y 33). Tienes derecho a dar tu versión por escrito (Artículo 39) y te darán una respuesta en máximo 10 días hábiles."
+  },
+  {
+    "id": 12,
+    "categoria": "Cambio de Carrera",
+    "variantes": [
+      "¿Puedo cambiarme de carrera?",
+      "¿Cómo le hago para cambiar de programa educativo?",
+      "Quiero estudiar otra cosa",
+      "¿Cuándo aplica el cambio de PE?",
+      "No me gusta mi carrera"
+    ],
+    "respuesta": "El cambio de carrera solo se puede pedir por única ocasión, en el primer ciclo de formación y si eres alumno regular (Artículo 32). Eso sí, no se permite cambiar de Ingeniería a Licenciatura, ni de Terapia Física a Médico Cirujano."
+  },
+  {
+    "id": 13,
+    "categoria": "Becas",
+    "variantes": [
+      "¿Cómo solicito una beca?",
+      "¿Qué becas hay?",
+      "¿Cuándo salen las becas?",
+      "Apoyo económico para estudiantes",
+      "Requisitos para beca"
+    ],
+    "respuesta": "Las convocatorias de becas se publican en la página oficial de la universidad y en el área de Servicios Estudiantiles. Te recomiendo estar al pendiente de sus redes sociales para no perderte las fechas."
+  },
+  {
+    "id": 14,
+    "categoria": "Servicio Social",
+    "variantes": [
+      "¿Cuándo puedo hacer mi servicio social?",
+      "Requisitos para el servicio social",
+      "¿Cómo empiezo el servicio?",
+      "Trámite de servicio social"
+    ],
+    "respuesta": "El servicio social se gestiona a través del área de vinculación de la universidad (Artículo 109). Debes acudir con ellos para que te asignen un espacio y te expliquen cómo registrar tus horas, dependiendo del avance de tus créditos."
+  },
+  {
+    "id": 15,
+    "categoria": "Titulación",
+       "variantes": [
+      "¿Qué necesito para titularme?",
+      "¿Cómo saco mi título?",
+      "Requisitos de titulación",
+      "Trámite de título",
+      "como titularme",
+      "que hago para titularme",
+      "proceso para sacar el titulo"
+    ],
+    "respuesta": "Para titularte necesitas cumplir el 100% de los créditos, terminar tu servicio social, haber concluido tu estadía, no tener adeudos y realizar los pagos correspondientes (Artículos 120 y 121). El trámite lo haces directamente en el DSE."
+  },
+    {
+    "id": 16,
+    "categoria": "Materias Reprobadas",
+    "variantes": [
+      "que hago si reprobe una materia",
+      "reprobé una materia, ¿ahora qué?",
+      "tengo una materia reprobada",
+      "no pasé una materia",
+      "como puedo pasar una materia que reprobé",
+      "troné una materia",
+      "cuanto tiempo tengo para hacer esto",
+      "que plazo tengo para un extraordinario",
+      "porque me pueden expulsar de la escuela",
+      "causas de baja definitiva",
+      "me pueden correr por reprobar"
+    ],
+    "respuesta": "Si reprobaste una materia, tienes la opción de presentar un examen extraordinario o recursarla. Te recomiendo revisar tu kardex para ver tu situación y acercarte a tu tutor para armar un plan de acción y no acumular más de tres materias reprobadas."
+  }
+]
