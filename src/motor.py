@@ -5,7 +5,7 @@ from dotenv import load_dotenv
 from groq import Groq
 from sentence_transformers import SentenceTransformer, util
 
-load_dotenv() # <--- Esto carga la API Key del archivo .env
+load_dotenv()
 
 class MotorChatbot:
     def __init__(self, ruta_faq="data/faq.json", ruta_db="./chroma_db", umbral_faq=0.70, umbral_pdf=0.40):
@@ -13,9 +13,9 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # ⚠️ PEGA AQUÍ TU NUEVA API KEY DE GROQ (asegúrate de que no tenga espacios en blanco)
-        self.cliente_ia = Groq(api_key=os.getenv("GROQ_API_KEY"))
-        
+        # Configuración de Groq
+        self.cliente_ia = Groq(api_key=os.getenv("GROQ_API_KEY"))    
+            
         # 1. Cargar el JSON (Respuestas rápidas)
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -23,7 +23,7 @@ class MotorChatbot:
         self.temas = []
         self._construir_indice()
         
-        # 2. Conectar con los documentos (Búsqueda profunda)
+        # 2. Conectar con los documentos (RAG)
         print("🔍 Iniciando conexión con la base de datos...")
         try:
             ruta_absoluta_db = os.path.abspath(ruta_db)
@@ -62,7 +62,7 @@ class MotorChatbot:
             }
         return None
 
-    def _buscar_en_documentos(self, pregunta):
+    def _buscar_en_documentos(self, pregunta, historial):
         if not self.pdf_disponible:
             return None
             
@@ -80,11 +80,27 @@ class MotorChatbot:
                     mejor_similitud = similitud
                     mejor_documento = doc
             
+            # Si la similitud es suficiente, respondemos con IA
             if mejor_similitud >= self.umbral_pdf:
-                # --- MAGIA DE IA: GROQ SINTETIZA LA RESPUESTA ---
-                print("🤖 Generando respuesta con IA...")
-                prompt_sistema = "Eres el asistente académico virtual de la UPP. Responde la pregunta del alumno de forma amigable, clara y concisa, usando SOLO la información del siguiente texto del reglamento. No inventes nada y redacta la respuesta como si estuvieras hablando con el estudiante."
-                prompt_usuario = f"Pregunta del alumno: {pregunta}\n\nTexto del reglamento:\n{mejor_documento}"
+                print("🤖 Generando respuesta con IA (con contexto)...")
+                
+                prompt_sistema = (
+                    "Eres el asistente académico virtual de la UPP. Responde la pregunta del alumno de forma amigable, clara y concisa. "
+                    "Usa la información del reglamento que se te proporciona. Si la pregunta es una continuación de la conversación anterior, "
+                    "usa el historial para dar una respuesta coherente. No inventes información que no esté en el texto."
+                )
+                
+                # Construir contexto del historial (últimos 4 mensajes)
+                contexto_historial = ""
+                for msg in historial[-4:]:
+                    rol = "Alumno" if msg["role"] == "user" else "Asistente"
+                    contexto_historial += f"{rol}: {msg['content']}\n"
+                
+                prompt_usuario = (
+                    f"Historial de la conversación:\n{contexto_historial}\n\n"
+                    f"Texto del reglamento:\n{mejor_documento}\n\n"
+                    f"Pregunta actual del alumno: {pregunta}"
+                )
                 
                 try:
                     respuesta_ia = self.cliente_ia.chat.completions.create(
@@ -92,39 +108,64 @@ class MotorChatbot:
                             {"role": "system", "content": prompt_sistema},
                             {"role": "user", "content": prompt_usuario}
                         ],
-                        model="openai/gpt-oss-20b", # Modelo oficial de reemplazo en Groq, 
+                        model="openai/gpt-oss-20b",
                         temperature=0.3,
                         max_tokens=500
                     )
                     texto_final = respuesta_ia.choices[0].message.content
                 except Exception as e:
                     print(f"Error con Groq: {e}")
-                    # En caso de error, mostramos el texto tal cual para no dejar al usuario sin respuesta
-                    texto_final = mejor_documento 
+                    texto_final = mejor_documento
                 
                 return {
                     "respuesta": texto_final,
                     "similitud": round(mejor_similitud, 3),
-                    "tema": "Respuesta del Reglamento",
+                    "tema": "Respuesta Inteligente",
                     "fuente": "Reglamento Oficial"
                 }
         return None
 
-    def responder(self, pregunta_usuario):
+    def responder(self, pregunta_usuario, historial=[]):
         # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
             return res_faq
         
-        # 2. Buscar en los documentos (profundo + IA)
-        res_doc = self._buscar_en_documentos(pregunta_usuario)
+        # 2. Buscar en los documentos (profundo + IA con contexto)
+        res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
         
-        # 3. Fallback
-        return {
-            "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
-            "similitud": 0.0,
-            "tema": "Sin coincidencia",
-            "fuente": "Ninguna"
-        }
+        # 3. Fallback: Si no encontramos nada, usamos la IA general
+        print("🤖 No se encontró en la BD. Intentando con IA general...")
+        try:
+            contexto_historial = ""
+            for msg in historial[-4:]:
+                rol = "Alumno" if msg["role"] == "user" else "Asistente"
+                contexto_historial += f"{rol}: {msg['content']}\n"
+                
+            prompt = (
+                f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
+                f"Responde de forma amigable a: {pregunta_usuario}. Si no sabes la respuesta, sugiere contactar a Control Escolar."
+            )
+            
+            respuesta_ia = self.cliente_ia.chat.completions.create(
+                messages=[{"role": "user", "content": prompt}],
+                model="openai/gpt-oss-20b",
+                temperature=0.4,
+                max_tokens=300
+            )
+            return {
+                "respuesta": respuesta_ia.choices[0].message.content,
+                "similitud": 0.0,
+                "tema": "Respuesta General",
+                "fuente": "IA"
+            }
+        except Exception as e:
+            print(f"Error en fallback IA: {e}")
+            return {
+                "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
+                "similitud": 0.0,
+                "tema": "Sin coincidencia",
+                "fuente": "Ninguna"
+            }
