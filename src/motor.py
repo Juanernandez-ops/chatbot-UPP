@@ -106,7 +106,7 @@ class MotorChatbot:
                             {"role": "system", "content": prompt_sistema},
                             {"role": "user", "content": prompt_usuario}
                         ],
-                        model="llama-3.3-70b-versatile",
+                        model="openai/gpt-oss-20b",
                         temperature=0.3,
                         max_tokens=500
                     )
@@ -147,7 +147,7 @@ class MotorChatbot:
                 
                 respuesta_ia = self.cliente_ia.chat.completions.create(
                     messages=[{"role": "user", "content": prompt}],
-                    model="llama-3.3-70b-versatile",
+                    model="openai/gpt-oss-120b",
                     temperature=0.4,
                     max_tokens=300
                 )
