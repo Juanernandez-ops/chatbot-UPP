@@ -125,7 +125,7 @@ class MotorChatbot:
                 }
         return None
 
-    def responder(self, pregunta_usuario, historial=[]):
+       def responder(self, pregunta_usuario, historial=[]):
         # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
@@ -133,7 +133,7 @@ class MotorChatbot:
         
         # 2. Si la pregunta es muy corta (como "con quien?", "porque?"), 
         #    saltamos el RAG y usamos la IA con el historial.
-        if len(pregunta_usuario.split()) <= 3 and historial:
+        if len(pregunta_usuario.split()) <= 4 and historial:  # <-- Aumenté a 4 palabras
             print("🤖 Pregunta corta detectada. Usando IA con memoria...")
             try:
                 contexto_historial = ""
