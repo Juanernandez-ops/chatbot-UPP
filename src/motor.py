@@ -125,7 +125,7 @@ class MotorChatbot:
                 }
         return None
 
-       def responder(self, pregunta_usuario, historial=[]):
+    def responder(self, pregunta_usuario, historial=[]):
         # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
