@@ -14,8 +14,8 @@ class MotorChatbot:
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
         # Configuración de Groq
-        self.cliente_ia = Groq(api_key=os.getenv("GROQ_API_KEY"))    
-
+        self.cliente_ia = Groq(api_key=os.getenv("GROQ_API_KEY"))
+        
         # 1. Cargar el JSON (Respuestas rápidas)
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -80,7 +80,6 @@ class MotorChatbot:
                     mejor_similitud = similitud
                     mejor_documento = doc
             
-            # Si la similitud es suficiente, respondemos con IA
             if mejor_similitud >= self.umbral_pdf:
                 print("🤖 Generando respuesta con IA (con contexto)...")
                 
@@ -90,7 +89,6 @@ class MotorChatbot:
                     "usa el historial para dar una respuesta coherente. No inventes información que no esté en el texto."
                 )
                 
-                # Construir contexto del historial (últimos 4 mensajes)
                 contexto_historial = ""
                 for msg in historial[-4:]:
                     rol = "Alumno" if msg["role"] == "user" else "Asistente"
@@ -133,7 +131,7 @@ class MotorChatbot:
         
         # 2. Si la pregunta es muy corta (como "con quien?", "porque?"), 
         #    saltamos el RAG y usamos la IA con el historial.
-        if len(pregunta_usuario.split()) <= 4 and historial:  # <-- Aumenté a 4 palabras
+        if len(pregunta_usuario.split()) <= 4 and historial:
             print("🤖 Pregunta corta detectada. Usando IA con memoria...")
             try:
                 contexto_historial = ""
