@@ -131,41 +131,46 @@ class MotorChatbot:
         if res_faq:
             return res_faq
         
-        # 2. Buscar en los documentos (profundo + IA con contexto)
+        # 2. Si la pregunta es muy corta (como "con quien?", "porque?"), 
+        #    saltamos el RAG y usamos la IA con el historial.
+        if len(pregunta_usuario.split()) <= 3 and historial:
+            print("🤖 Pregunta corta detectada. Usando IA con memoria...")
+            try:
+                contexto_historial = ""
+                for msg in historial[-4:]:
+                    rol = "Alumno" if msg["role"] == "user" else "Asistente"
+                    contexto_historial += f"{rol}: {msg['content']}\n"
+                    
+                prompt = (
+                    f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
+                    f"El alumno pregunta: '{pregunta_usuario}'. Responde de forma coherente usando el contexto de la conversación anterior. "
+                    f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
+                )
+                
+                respuesta_ia = self.cliente_ia.chat.completions.create(
+                    messages=[{"role": "user", "content": prompt}],
+                    model="llama-3.3-70b-versatile",
+                    temperature=0.4,
+                    max_tokens=300
+                )
+                return {
+                    "respuesta": respuesta_ia.choices[0].message.content,
+                    "similitud": 0.0,
+                    "tema": "Respuesta con Memoria",
+                    "fuente": "IA"
+                }
+            except Exception as e:
+                print(f"Error en memoria IA: {e}")
+
+        # 3. Buscar en los documentos (RAG con contexto)
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
         
-        # 3. Fallback: Si no encontramos nada, usamos la IA general
-        print("🤖 No se encontró en la BD. Intentando con IA general...")
-        try:
-            contexto_historial = ""
-            for msg in historial[-4:]:
-                rol = "Alumno" if msg["role"] == "user" else "Asistente"
-                contexto_historial += f"{rol}: {msg['content']}\n"
-                
-            prompt = (
-                f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
-                f"Responde de forma amigable a: {pregunta_usuario}. Si no sabes la respuesta, sugiere contactar a Control Escolar."
-            )
-            
-            respuesta_ia = self.cliente_ia.chat.completions.create(
-                messages=[{"role": "user", "content": prompt}],
-                model="llama-3.3-70b-versatile",
-                temperature=0.4,
-                max_tokens=300
-            )
-            return {
-                "respuesta": respuesta_ia.choices[0].message.content,
-                "similitud": 0.0,
-                "tema": "Respuesta General",
-                "fuente": "IA"
-            }
-        except Exception as e:
-            print(f"Error en fallback IA: {e}")
-            return {
-                "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
-                "similitud": 0.0,
-                "tema": "Sin coincidencia",
-                "fuente": "Ninguna"
-            }
+        # 4. Fallback final
+        return {
+            "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
+            "similitud": 0.0,
+            "tema": "Sin coincidencia",
+            "fuente": "Ninguna"
+        }
