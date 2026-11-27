@@ -15,7 +15,7 @@ class MotorChatbot:
         
         # Configuración de Groq
         self.cliente_ia = Groq(api_key=os.getenv("GROQ_API_KEY"))    
-            
+
         # 1. Cargar el JSON (Respuestas rápidas)
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -67,7 +67,7 @@ class MotorChatbot:
             return None
             
         emb_pregunta = self.modelo.encode(pregunta)
-        resultados = self.coleccion.query(query_embeddings=[emb_pregunta.tolist()], n_results=3)
+        resultados = self.coleccion.query(query_embeddings=[emb_pregunta.tolist()], n_results=1)
         
         if resultados and resultados['documents'] and resultados['documents'][0]:
             mejor_similitud = 0
@@ -108,7 +108,7 @@ class MotorChatbot:
                             {"role": "system", "content": prompt_sistema},
                             {"role": "user", "content": prompt_usuario}
                         ],
-                        model="openai/gpt-oss-20b",
+                        model="llama-3.3-70b-versatile",
                         temperature=0.3,
                         max_tokens=500
                     )
@@ -151,7 +151,7 @@ class MotorChatbot:
             
             respuesta_ia = self.cliente_ia.chat.completions.create(
                 messages=[{"role": "user", "content": prompt}],
-                model="openai/gpt-oss-20b",
+                model="llama-3.3-70b-versatile",
                 temperature=0.4,
                 max_tokens=300
             )
