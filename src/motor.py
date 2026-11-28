@@ -1,9 +1,8 @@
 import json
 import chromadb
 import os
-import time
-import google.generativeai as genai
 from dotenv import load_dotenv
+from google import genai
 from sentence_transformers import SentenceTransformer, util
 
 load_dotenv()
@@ -14,9 +13,8 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # Configurar Gemini
-        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
-        self.modelo_ia = genai.GenerativeModel('gemini-1.5-flash')
+        # Nueva inicialización del cliente de Gemini
+        self.cliente_ia = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
         
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -63,11 +61,14 @@ class MotorChatbot:
         return None
 
     def _llamar_ia(self, prompt_sistema, prompt_usuario):
-        """Llama a Gemini de forma segura"""
+        """Llama a Gemini usando la nueva SDK google-genai"""
         try:
-            # Gemini no usa 'system prompt' directamente en el mismo formato, así que los unimos
             prompt_completo = f"{prompt_sistema}\n\n{prompt_usuario}"
-            respuesta = self.modelo_ia.generate_content(prompt_completo)
+            # Nueva forma de llamar al modelo
+            respuesta = self.cliente_ia.models.generate_content(
+                model="gemini-1.5-flash",
+                contents=prompt_completo
+            )
             return respuesta.text
         except Exception as e:
             print(f"❌ Error con Gemini: {e}")
@@ -119,7 +120,6 @@ class MotorChatbot:
                         "fuente": "Reglamento Oficial"
                     }
                 except Exception as e:
-                    # PLAN B: Si Gemini falla, mostramos el texto del reglamento
                     print("⚠️ IA falló. Usando Plan B (texto crudo)...")
                     texto_respaldo = mejor_documento[:800] + "..." if len(mejor_documento) > 800 else mejor_documento
                     return {
@@ -131,12 +131,10 @@ class MotorChatbot:
         return None
 
     def responder(self, pregunta_usuario, historial=[]):
-        # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
             return res_faq
         
-        # 2. Memoria: Solo si la pregunta es MUY corta (3 palabras o menos)
         palabras = pregunta_usuario.split()
         if len(palabras) <= 3 and historial:
             print("🤖 Pregunta corta detectada. Usando IA con memoria...")
@@ -165,12 +163,10 @@ class MotorChatbot:
                 print(f"❌ Error en memoria IA: {e}")
                 print("⚠️ Memoria falló. Intentando RAG...")
 
-        # 3. Buscar en los documentos (RAG)
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
         
-        # 4. Fallback final
         return {
             "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
             "similitud": 0.0,

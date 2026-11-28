@@ -5,4 +5,4 @@ pymupdf
 chromadb
 waitress
 python-dotenv
-google-generativeai
+google-genai
