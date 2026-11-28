@@ -3,7 +3,7 @@ import chromadb
 import os
 import time
 from dotenv import load_dotenv
-from groq import Groq
+from openai import OpenAI
 from sentence_transformers import SentenceTransformer, util
 
 load_dotenv()
@@ -14,8 +14,13 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
+        # CAMBIO CLAVE: Usamos OpenAI apuntando a Groq
         api_key = os.getenv("GROQ_API_KEY")
-        self.cliente_ia = Groq(api_key=api_key, timeout=60.0)
+        self.cliente_ia = OpenAI(
+            base_url="https://api.groq.com/openai/v1",
+            api_key=api_key,
+            timeout=60.0
+        )
         
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -98,15 +103,14 @@ class MotorChatbot:
                     f"Pregunta actual del alumno: {pregunta}"
                 )
                 
-                # Intentar conectar con Groq (hasta 2 intentos)
-                for intento in range(2):
+                for intento in range(3): # 3 intentos
                     try:
                         respuesta_ia = self.cliente_ia.chat.completions.create(
                             messages=[
                                 {"role": "system", "content": prompt_sistema},
                                 {"role": "user", "content": prompt_usuario}
                             ],
-                            model="openai/gpt-oss-20b",
+                            model="llama-3.1-8b-instant", # Modelo actualizado y compatible
                             temperature=0.3,
                             max_tokens=500
                         )
@@ -119,10 +123,9 @@ class MotorChatbot:
                         }
                     except Exception as e:
                         print(f"❌ Intento {intento+1} fallido (RAG): {e}")
-                        if intento == 0:
-                            time.sleep(2) # Esperar 2 segundos antes de reintentar
+                        if intento < 2:
+                            time.sleep(3)
                         else:
-                            # Si fallan los 2 intentos, mostramos mensaje profesional
                             return {
                                 "respuesta": "Lo siento, en este momento estoy teniendo problemas para consultar el reglamento. Por favor, intenta de nuevo en un par de minutos o acude a Control Escolar.",
                                 "similitud": round(mejor_similitud, 3),
@@ -150,12 +153,11 @@ class MotorChatbot:
                 f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
             )
             
-            # Intentar conectar con Groq (hasta 2 intentos)
-            for intento in range(2):
+            for intento in range(3): # 3 intentos
                 try:
                     respuesta_ia = self.cliente_ia.chat.completions.create(
                         messages=[{"role": "user", "content": prompt}],
-                        model="openai/gpt-oss-20b",
+                        model="llama-3.1-8b-instant", # Modelo actualizado
                         temperature=0.4,
                         max_tokens=300
                     )
@@ -167,10 +169,9 @@ class MotorChatbot:
                     }
                 except Exception as e:
                     print(f"❌ Intento {intento+1} fallido (Memoria): {e}")
-                    if intento == 0:
-                        time.sleep(2) # Esperar 2 segundos antes de reintentar
+                    if intento < 2:
+                        time.sleep(3)
                     else:
-                        # Si fallan los 2 intentos, mostramos mensaje profesional
                         return {
                             "respuesta": "Entiendo tu pregunta, pero en este momento no puedo recordar el contexto anterior. ¿Podrías darme un poco más de detalle o preguntar de otra forma?",
                             "similitud": 0.0,
