@@ -2,8 +2,8 @@ import json
 import chromadb
 import os
 import time
+import requests # <-- Usamos requests en lugar de openai o groq
 from dotenv import load_dotenv
-from openai import OpenAI
 from sentence_transformers import SentenceTransformer, util
 
 load_dotenv()
@@ -14,13 +14,8 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # CAMBIO CLAVE: Usamos OpenAI apuntando a Groq
-        api_key = os.getenv("GROQ_API_KEY")
-        self.cliente_ia = OpenAI(
-            base_url="https://api.groq.com/openai/v1",
-            api_key=api_key,
-            timeout=60.0
-        )
+        # Obtenemos la API Key del entorno
+        self.api_key = os.getenv("GROQ_API_KEY")
         
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -66,6 +61,36 @@ class MotorChatbot:
             }
         return None
 
+    def _llamar_groq(self, prompt_sistema, prompt_usuario):
+        """Hace la petición HTTP directa a Groq para evitar errores de SDK."""
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "model": "llama-3.1-8b-instant", # Modelo actual, rápido y estable
+            "messages": [
+                {"role": "system", "content": prompt_sistema},
+                {"role": "user", "content": prompt_usuario}
+            ],
+            "temperature": 0.3,
+            "max_tokens": 500
+        }
+        
+        # Intentamos 2 veces por si la red falla
+        for intento in range(2):
+            try:
+                response = requests.post(url, headers=headers, json=payload, timeout=30)
+                response.raise_for_status()
+                return response.json()['choices'][0]['message']['content']
+            except Exception as e:
+                print(f"❌ Intento {intento+1} fallido (HTTP): {e}")
+                if intento == 0:
+                    time.sleep(2)
+                else:
+                    raise e # Si fallan los 2, lanzamos el error
+
     def _buscar_en_documentos(self, pregunta, historial):
         if not self.pdf_disponible:
             return None
@@ -103,35 +128,22 @@ class MotorChatbot:
                     f"Pregunta actual del alumno: {pregunta}"
                 )
                 
-                for intento in range(3): # 3 intentos
-                    try:
-                        respuesta_ia = self.cliente_ia.chat.completions.create(
-                            messages=[
-                                {"role": "system", "content": prompt_sistema},
-                                {"role": "user", "content": prompt_usuario}
-                            ],
-                            model="llama-3.1-8b-instant", # Modelo actualizado y compatible
-                            temperature=0.3,
-                            max_tokens=500
-                        )
-                        texto_final = respuesta_ia.choices[0].message.content
-                        return {
-                            "respuesta": texto_final,
-                            "similitud": round(mejor_similitud, 3),
-                            "tema": "Respuesta Inteligente",
-                            "fuente": "Reglamento Oficial"
-                        }
-                    except Exception as e:
-                        print(f"❌ Intento {intento+1} fallido (RAG): {e}")
-                        if intento < 2:
-                            time.sleep(3)
-                        else:
-                            return {
-                                "respuesta": "Lo siento, en este momento estoy teniendo problemas para consultar el reglamento. Por favor, intenta de nuevo en un par de minutos o acude a Control Escolar.",
-                                "similitud": round(mejor_similitud, 3),
-                                "tema": "Aviso del Sistema",
-                                "fuente": "Sistema"
-                            }
+                try:
+                    texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
+                    return {
+                        "respuesta": texto_final,
+                        "similitud": round(mejor_similitud, 3),
+                        "tema": "Respuesta Inteligente",
+                        "fuente": "Reglamento Oficial"
+                    }
+                except Exception as e:
+                    print(f"❌ ERROR CON GROQ (RAG): {e}")
+                    return {
+                        "respuesta": "Lo siento, en este momento estoy teniendo problemas para consultar el reglamento. Por favor, intenta de nuevo en un par de minutos o acude a Control Escolar.",
+                        "similitud": round(mejor_similitud, 3),
+                        "tema": "Aviso del Sistema",
+                        "fuente": "Sistema"
+                    }
         return None
 
     def responder(self, pregunta_usuario, historial=[]):
@@ -147,37 +159,29 @@ class MotorChatbot:
                 rol = "Alumno" if msg["role"] == "user" else "Asistente"
                 contexto_historial += f"{rol}: {msg['content']}\n"
                 
-            prompt = (
-                f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
+            prompt_sistema = "Eres un asistente académico de la UPP."
+            prompt_usuario = (
+                f"Basándote en esta conversación:\n{contexto_historial}\n\n"
                 f"El alumno pregunta: '{pregunta_usuario}'. Responde de forma coherente usando el contexto de la conversación anterior. "
                 f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
             )
             
-            for intento in range(3): # 3 intentos
-                try:
-                    respuesta_ia = self.cliente_ia.chat.completions.create(
-                        messages=[{"role": "user", "content": prompt}],
-                        model="llama-3.1-8b-instant", # Modelo actualizado
-                        temperature=0.4,
-                        max_tokens=300
-                    )
-                    return {
-                        "respuesta": respuesta_ia.choices[0].message.content,
-                        "similitud": 0.0,
-                        "tema": "Respuesta con Memoria",
-                        "fuente": "IA"
-                    }
-                except Exception as e:
-                    print(f"❌ Intento {intento+1} fallido (Memoria): {e}")
-                    if intento < 2:
-                        time.sleep(3)
-                    else:
-                        return {
-                            "respuesta": "Entiendo tu pregunta, pero en este momento no puedo recordar el contexto anterior. ¿Podrías darme un poco más de detalle o preguntar de otra forma?",
-                            "similitud": 0.0,
-                            "tema": "Aviso del Sistema",
-                            "fuente": "Sistema"
-                        }
+            try:
+                texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
+                return {
+                    "respuesta": texto_final,
+                    "similitud": 0.0,
+                    "tema": "Respuesta con Memoria",
+                    "fuente": "IA"
+                }
+            except Exception as e:
+                print(f"❌ Error en memoria IA: {e}")
+                return {
+                    "respuesta": "Entiendo tu pregunta, pero en este momento no puedo recordar el contexto anterior. ¿Podrías darme un poco más de detalle o preguntar de otra forma?",
+                    "similitud": 0.0,
+                    "tema": "Aviso del Sistema",
+                    "fuente": "Sistema"
+                }
 
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
