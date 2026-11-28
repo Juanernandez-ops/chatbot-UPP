@@ -4,5 +4,5 @@ torch
 pymupdf
 chromadb
 waitress
-openai
 python-dotenv
+httpx

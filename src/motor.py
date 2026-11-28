@@ -2,8 +2,8 @@ import json
 import chromadb
 import os
 import time
+import httpx
 from dotenv import load_dotenv
-from openai import OpenAI
 from sentence_transformers import SentenceTransformer, util
 
 load_dotenv()
@@ -14,14 +14,7 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # Usamos el SDK de OpenAI apuntando a Groq (es el más estable)
-        api_key = os.getenv("GROQ_API_KEY")
-        self.cliente_ia = OpenAI(
-            base_url="https://api.groq.com/openai/v1",
-            api_key=api_key,
-            timeout=60.0,
-            max_retries=3 # Reintenta automáticamente si falla la red
-        )
+        self.api_key = os.getenv("GROQ_API_KEY")
         
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -67,6 +60,34 @@ class MotorChatbot:
             }
         return None
 
+    def _llamar_groq(self, prompt_sistema, prompt_usuario):
+        url = "https://api.groq.com/openai/v1/chat/completions"
+        headers = {
+            "Authorization": f"Bearer {self.api_key}",
+            "Content-Type": "application/json"
+        }
+        payload = {
+            "model": "llama-3.1-8b-instant",
+            "messages": [
+                {"role": "system", "content": prompt_sistema},
+                {"role": "user", "content": prompt_usuario}
+            ],
+            "temperature": 0.3,
+            "max_tokens": 500
+        }
+        
+        # Forzar IPv4 para evitar Connection error en Railway
+        transport = httpx.HTTPTransport(local_address="0.0.0.0", retries=3)
+        
+        try:
+            with httpx.Client(transport=transport, timeout=60.0) as client:
+                response = client.post(url, headers=headers, json=payload)
+                response.raise_for_status()
+                return response.json()["choices"][0]["message"]["content"]
+        except Exception as e:
+            print(f"❌ Error en API Groq: {e}")
+            raise e
+
     def _buscar_en_documentos(self, pregunta, historial):
         if not self.pdf_disponible:
             return None
@@ -105,16 +126,7 @@ class MotorChatbot:
                 )
                 
                 try:
-                    respuesta_ia = self.cliente_ia.chat.completions.create(
-                        messages=[
-                            {"role": "system", "content": prompt_sistema},
-                            {"role": "user", "content": prompt_usuario}
-                        ],
-                        model="openai/gpt-oss-20b", # Modelo estable
-                        temperature=0.3,
-                        max_tokens=500
-                    )
-                    texto_final = respuesta_ia.choices[0].message.content
+                    texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
                     return {
                         "respuesta": texto_final,
                         "similitud": round(mejor_similitud, 3),
@@ -123,22 +135,21 @@ class MotorChatbot:
                     }
                 except Exception as e:
                     print(f"❌ ERROR CON GROQ (RAG): {e}")
+                    # PLAN B: Si la IA falla, mostramos el texto del reglamento recortado
+                    texto_respaldo = mejor_documento[:800] + "..." if len(mejor_documento) > 800 else mejor_documento
                     return {
-                        "respuesta": "Lo siento, en este momento estoy teniendo problemas para consultar el reglamento. Por favor, intenta de nuevo en un par de minutos o acude a Control Escolar.",
+                        "respuesta": f"**Información encontrada en el reglamento:**\n\n{texto_respaldo}",
                         "similitud": round(mejor_similitud, 3),
-                        "tema": "Aviso del Sistema",
-                        "fuente": "Sistema"
+                        "tema": "Reglamento (Texto Directo)",
+                        "fuente": "Reglamento Oficial"
                     }
         return None
 
     def responder(self, pregunta_usuario, historial=[]):
-        # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
             return res_faq
         
-        # 2. Memoria: Solo si la pregunta es MUY corta (3 palabras o menos)
-        # Esto evita que preguntas como "que es la CAE?" se queden atrapadas aquí
         palabras = pregunta_usuario.split()
         if len(palabras) <= 3 and historial:
             print("🤖 Pregunta corta detectada. Usando IA con memoria...")
@@ -148,37 +159,34 @@ class MotorChatbot:
                 rol = "Alumno" if msg["role"] == "user" else "Asistente"
                 contexto_historial += f"{rol}: {msg['content']}\n"
                 
-            prompt = (
-                f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
+            prompt_sistema = "Eres un asistente académico de la UPP."
+            prompt_usuario = (
+                f"Basándote en esta conversación:\n{contexto_historial}\n\n"
                 f"El alumno pregunta: '{pregunta_usuario}'. Responde de forma coherente usando el contexto de la conversación anterior. "
                 f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
             )
             
             try:
-                respuesta_ia = self.cliente_ia.chat.completions.create(
-                    messages=[{"role": "user", "content": prompt}],
-                    model="openai/gpt-oss-20b",
-                    temperature=0.4,
-                    max_tokens=300
-                )
+                texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
                 return {
-                    "respuesta": respuesta_ia.choices[0].message.content,
+                    "respuesta": texto_final,
                     "similitud": 0.0,
                     "tema": "Respuesta con Memoria",
                     "fuente": "IA"
                 }
             except Exception as e:
                 print(f"❌ Error en memoria IA: {e}")
-                # Si falla la memoria, en lugar de fallar todo, lo mandamos al RAG
-                print("⚠️ La memoria falló. Redirigiendo al RAG...")
-                # No retornamos nada aquí, dejamos que siga al paso 3
+                return {
+                    "respuesta": "Entiendo tu pregunta, pero en este momento no puedo recordar el contexto anterior. ¿Podrías darme un poco más de detalle o preguntar de otra forma?",
+                    "similitud": 0.0,
+                    "tema": "Aviso del Sistema",
+                    "fuente": "Sistema"
+                }
 
-        # 3. Buscar en los documentos (RAG)
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
         
-        # 4. Fallback final
         return {
             "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
             "similitud": 0.0,
