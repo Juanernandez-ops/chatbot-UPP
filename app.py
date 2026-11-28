@@ -15,7 +15,7 @@ ruta_faq = os.path.join(ruta_actual, "data", "faq.json")
 ruta_db = os.path.join(ruta_actual, "chroma_db")
 
 # Iniciamos el motor
-bot = MotorChatbot(ruta_faq=ruta_faq, ruta_db=ruta_db, umbral_faq=0.70, umbral_pdf=0.40, top_k=4)
+bot = MotorChatbot(ruta_faq=ruta_faq, ruta_db=ruta_db, umbral_faq=0.80, umbral_pdf=0.42, top_k=4)
 
 
 @app.route("/")
