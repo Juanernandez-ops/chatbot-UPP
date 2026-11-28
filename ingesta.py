@@ -27,56 +27,86 @@ def limpiar_texto(texto):
     return texto.strip()
 
 
-def dividir_en_chunks(texto, tamano=650, solapamiento=100):
-    """Divide respetando encabezados normativos (ARTÍCULO, CAPÍTULO, Política, Caso, Pregunta)."""
+def dividir_en_chunks(texto, tamano=850, solapamiento=120):
+    """Divide respetando artículos, capítulos y glosario, sin cortar palabras ni definiciones."""
     texto = limpiar_texto(texto)
     patron = (
-        r"\n(?=(?:ART[ÍI]CULO\s+\d+|CAP[ÍI]TULO\s+[IVXLC]+|"
+        r"\n(?=(?:ART[ÍI]CULO\s+(?:\d+|PRIMERO|SEGUNDO|TERCERO)|"
+        r"CAP[ÍI]TULO\s+[IVXLC]+|T[ÍI]TULO\s+[A-ZÁÉÍÓÚ]+|"
+        r"TRANSITORIOS|ANEXO:\s*GLOSARIO|GLOSARIO|"
         r"Pol[íi]tica\s+\d+|Caso\s+\d+|\d+\.\s+¿|¿))"
     )
     bloques = re.split(patron, texto)
     chunks = []
     buffer = ""
+    seccion_actual = ""
+
+    def agregar_chunk(contenido):
+        contenido = contenido.strip()
+        if len(contenido) <= 50:
+            return
+        if seccion_actual and seccion_actual.lower() not in contenido.lower():
+            contenido = f"[{seccion_actual}]\n{contenido}"
+        chunks.append(contenido)
 
     for bloque in bloques:
         bloque = bloque.strip()
         if not bloque:
             continue
 
+        primera_linea = bloque.splitlines()[0].strip()
+        if re.match(r"^(?:ANEXO:\s*GLOSARIO|GLOSARIO)\b", primera_linea, re.IGNORECASE):
+            if buffer:
+                agregar_chunk(buffer)
+                buffer = ""
+            seccion_actual = "GLOSARIO"
+        elif re.match(r"^(?:CAP[ÍI]TULO\s+[IVXLC]+|TRANSITORIOS)\b", primera_linea, re.IGNORECASE):
+            if buffer:
+                agregar_chunk(buffer)
+                buffer = ""
+            seccion_actual = primera_linea[:110]
+
         if len(buffer) + len(bloque) + 2 <= tamano:
             buffer = f"{buffer}\n\n{bloque}".strip()
             continue
 
-        if len(buffer) > 50:
-            chunks.append(buffer)
+        if buffer:
+            agregar_chunk(buffer)
             buffer = ""
 
         if len(bloque) <= tamano:
             buffer = bloque
         else:
-            # Subdividir bloques largos con protección contra bucles infinitos
             inicio = 0
             longitud = len(bloque)
             while inicio < longitud:
                 fin = min(inicio + tamano, longitud)
                 if fin < longitud:
-                    corte = max(
-                        bloque.rfind(".", inicio, fin),
-                        bloque.rfind("\n", inicio, fin),
-                    )
-                    if corte > inicio + int(tamano * 0.4):
+                    min_corte = inicio + int(tamano * 0.4)
+                    corte = bloque.rfind("\n", min_corte, fin)
+                    if corte == -1:
+                        corte = bloque.rfind(".", min_corte, fin)
+                    if corte == -1:
+                        corte = bloque.rfind(" ", min_corte, fin)
+                    if corte != -1:
                         fin = corte + 1
 
-                sub = bloque[inicio:fin].strip()
-                if len(sub) > 50:
-                    chunks.append(sub)
+                agregar_chunk(bloque[inicio:fin])
 
                 if fin >= longitud:
                     break
-                inicio = max(fin - solapamiento, inicio + 1)
 
-    if len(buffer) > 50:
-        chunks.append(buffer)
+                if bloque[fin - 1] == "\n":
+                    inicio = fin
+                else:
+                    nuevo_inicio = max(fin - solapamiento, inicio + 1)
+                    espacio = bloque.find(" ", nuevo_inicio, fin)
+                    if espacio != -1:
+                        nuevo_inicio = espacio + 1
+                    inicio = nuevo_inicio if nuevo_inicio > inicio else fin
+
+    if buffer:
+        agregar_chunk(buffer)
 
     return chunks
 

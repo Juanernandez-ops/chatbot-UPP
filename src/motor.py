@@ -1,6 +1,7 @@
 # src/motor.py
 import json
 import os
+import re
 import chromadb
 from dotenv import load_dotenv
 from google import genai
@@ -17,7 +18,7 @@ class MotorChatbot:
         ruta_db="./chroma_db",
         umbral_faq=0.80,
         umbral_pdf=0.46,
-        top_k=5,
+        top_k=6,
     ):
         self.umbral_faq = umbral_faq
         self.umbral_pdf = umbral_pdf
@@ -120,17 +121,20 @@ class MotorChatbot:
         return None
 
     def _contextualizar_consulta(self, pregunta, historial):
-        """En preguntas cortas o de seguimiento, agrega la última pregunta del alumno para mejorar la búsqueda RAG."""
+        """Solo agrega la pregunta anterior cuando el mensaje actual es un seguimiento real."""
         if not historial:
             return pregunta
 
-        palabras = pregunta.split()
-        p_lower = pregunta.lower()
-        pistas_seguimiento = (
-            "eso", "esto", "esa", "ese", "lo ", "la ", "dura", "pasa si",
-            "entonces", "cuanto", "cuánto", "como", "cómo", "y si", "apruebo",
+        p_clean = pregunta.strip()
+        p_lower = p_clean.lower()
+        palabras = p_clean.split()
+
+        patron_seguimiento = re.compile(
+            r"(?:^¿?\s*(?:y|entonces|pero|o sea)\b|"
+            r"\b(?:eso|esto|esa|ese|esos|esas|ello|dicho|mismo|misma)\b|"
+            r"\b(?:y si|pasa si|cuánto dura|cuanto dura)\b)"
         )
-        es_seguimiento = len(palabras) <= 6 or any(p in p_lower for p in pistas_seguimiento)
+        es_seguimiento = (len(palabras) <= 4) or bool(patron_seguimiento.search(p_lower))
         if not es_seguimiento:
             return pregunta
 
@@ -139,22 +143,64 @@ class MotorChatbot:
                 return f"{msg['content']} {pregunta}"
         return pregunta
 
+    def _expandir_consulta_normativa(self, pregunta):
+        """Agrega términos oficiales del reglamento UPP solo para refinar los fragmentos recuperados."""
+        p = pregunta.lower()
+        extras = []
+        if any(k in p for k in ("oportunidad", "intento", "veces", "acreditar", "reprobar", "reprobé", "reprobe")):
+            extras.append("evaluación ordinaria primera segunda ocasión regularización uno dos evaluación especial baja definitiva")
+        if any(k in p for k in ("extraordinari", "regulariz")):
+            extras.append("evaluación de regularización uno dos artículo 70 71 72 73 74")
+        if any(k in p for k in ("asistencia", "faltas", "derecho a evaluación", "derecho a examen")):
+            extras.append("derecho evaluación ordinaria inscrito grupo artículo 68")
+        if any(k in p for k in ("estadía", "estadia", "titulación", "titulacion")):
+            extras.append("estadía profesional requisitos titulación créditos")
+        return f"{pregunta} {' '.join(extras)}".strip() if extras else None
+
+    def _consultar_chroma(self, texto_consulta, n_results):
+        emb = self.modelo.encode(texto_consulta, normalize_embeddings=True)
+        resultados = self.coleccion.query(
+            query_embeddings=[emb.tolist()],
+            n_results=n_results,
+            include=["documents", "distances"],
+        )
+        docs = resultados.get("documents", [[]])[0]
+        dists = resultados.get("distances", [[]])[0]
+
+        candidatos = []
+        for doc, dist in zip(docs, dists):
+            if self.chroma_space == "cosine":
+                sim = max(0.0, min(1.0, 1.0 - float(dist)))
+            else:
+                emb_doc = self.modelo.encode(doc, normalize_embeddings=True)
+                sim = float(util.cos_sim(emb, emb_doc).item())
+            candidatos.append((sim, doc))
+        return candidatos
+
     def _llamar_ia(self, prompt_sistema, prompt_usuario):
-        """Llama a Gemini con respaldo automático y circuit-breaker ante cuota diaria agotada."""
+        """Llama a Gemini sin desperdiciar tokens en thinking, con respaldo automático."""
         ultimo_error = None
         for modelo_nombre in self.modelos_ia:
             if modelo_nombre in self.modelos_agotados:
                 continue
             try:
+                config_kwargs = {
+                    "system_instruction": prompt_sistema,
+                    "temperature": 0.1,
+                    "max_output_tokens": 800,
+                }
+                if "2.5" in modelo_nombre:
+                    config_kwargs["thinking_config"] = types.ThinkingConfig(thinking_budget=0)
+
                 respuesta = self.cliente_ia.models.generate_content(
                     model=modelo_nombre,
                     contents=prompt_usuario,
-                    config=types.GenerateContentConfig(
-                        system_instruction=prompt_sistema,
-                        temperature=0.1,
-                        max_output_tokens=450,
-                    ),
+                    config=types.GenerateContentConfig(**config_kwargs),
                 )
+                if respuesta and respuesta.candidates:
+                    motivo = getattr(respuesta.candidates[0], "finish_reason", None)
+                    if motivo and "MAX_TOKENS" in str(motivo):
+                        print(f"⚠️ Respuesta truncada por MAX_TOKENS en {modelo_nombre}.")
                 if respuesta and respuesta.text:
                     return respuesta.text.strip(), modelo_nombre
             except Exception as e:
@@ -172,50 +218,50 @@ class MotorChatbot:
             return None
 
         consulta_busqueda = self._contextualizar_consulta(pregunta, historial)
-        emb_pregunta = self.modelo.encode(
-            consulta_busqueda,
-            normalize_embeddings=True,
-        )
-
-        resultados = self.coleccion.query(
-            query_embeddings=[emb_pregunta.tolist()],
-            n_results=self.top_k,
-            include=["documents", "distances"],
-        )
-
-        docs = resultados.get("documents", [[]])[0]
-        dists = resultados.get("distances", [[]])[0]
-        if not docs:
+        candidatos_base = self._consultar_chroma(consulta_busqueda, n_results=10)
+        if not candidatos_base:
             return None
 
-        candidatos = []
-        for doc, dist in zip(docs, dists):
-            if self.chroma_space == "cosine":
-                sim = max(0.0, min(1.0, 1.0 - float(dist)))
-            else:
-                emb_doc = self.modelo.encode(doc, normalize_embeddings=True)
-                sim = float(util.cos_sim(emb_pregunta, emb_doc).item())
-            candidatos.append((sim, doc))
+        candidatos_base.sort(key=lambda x: x[0], reverse=True)
+        mejor_similitud, mejor_documento = candidatos_base[0]
 
-        candidatos.sort(key=lambda x: x[0], reverse=True)
-        mejor_similitud, mejor_documento = candidatos[0]
-
+        # El filtro de umbral se evalúa SIEMPRE con la pregunta original sin expandir
         if mejor_similitud < self.umbral_pdf:
             return None
 
+        # Combinar con búsqueda normativa si aplica y priorizar artículos sobre definiciones de glosario
+        puntajes = {}
+        for sim, doc in candidatos_base:
+            es_glosario = ("ARTÍCULO" not in doc and "[GLOSARIO]" in doc) or (
+                "ARTÍCULO" not in doc and ":" in doc[:60]
+            )
+            puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.04 if es_glosario else 0.0))
+
+        consulta_expandida = self._expandir_consulta_normativa(consulta_busqueda)
+        if consulta_expandida:
+            for sim, doc in self._consultar_chroma(consulta_expandida, n_results=6):
+                es_glosario = ("ARTÍCULO" not in doc and "[GLOSARIO]" in doc) or (
+                    "ARTÍCULO" not in doc and ":" in doc[:60]
+                )
+                puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.04 if es_glosario else 0.0))
+
+        ordenados = sorted(puntajes.items(), key=lambda x: x[1], reverse=True)
         fragmentos_relevantes = [
-            doc for sim, doc in candidatos if sim >= (self.umbral_pdf - 0.05)
+            doc for doc, score in ordenados if score >= (self.umbral_pdf - 0.08)
         ][: self.top_k]
+        if not fragmentos_relevantes:
+            fragmentos_relevantes = [mejor_documento]
+
         contexto_reglamento = "\n\n---\n\n".join(fragmentos_relevantes)
 
         print(f"🤖 Generando respuesta con IA (RAG top-{len(fragmentos_relevantes)}, sim={mejor_similitud:.3f})...")
 
         prompt_sistema = (
             "Eres el asistente académico oficial de la Universidad Politécnica de Pachuca (UPP). "
-            "Responde de forma clara, precisa y amigable usando EXCLUSIVAMENTE los fragmentos del reglamento proporcionados. "
+            "Responde de forma clara, completa y amigable usando EXCLUSIVAMENTE los fragmentos del reglamento proporcionados. "
             "Cita el artículo o política cuando aparezca en el texto. "
             "Si la pregunta es sobre otra universidad, temas personales del SIIUPP o no está respondida en los fragmentos, "
-            "indica amablemente que no cuentas con esa información y sugiere acudir a Control Escolar o a la Coordinación Académica. "
+            "indica amablemente que no cuentas con esa información en el reglamento vigente y sugiere acudir a Control Escolar o a la Coordinación Académica. "
             "Nunca inventes datos, cifras ni artículos."
         )
 
@@ -263,7 +309,7 @@ class MotorChatbot:
         if res_faq:
             return res_faq
 
-        # 2. RAG sobre reglamento y documentos de tutorías (con contextualización de historial)
+        # 2. RAG sobre reglamento y documentos de tutorías
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
