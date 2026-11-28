@@ -324,11 +324,11 @@ class MotorChatbot:
             }
         except Exception:
             print("⚠️ IA falló en todos los modelos. Usando Plan B (texto crudo)...")
-            texto_respaldo = (
-                mejor_documento[:800] + "..."
-                if len(mejor_documento) > 800
-                else mejor_documento
-            )
+            if len(mejor_documento) > 1400:
+                corte = mejor_documento[:1400].rsplit("\n", 1)[0]
+                texto_respaldo = (corte if corte else mejor_documento[:1400]) + "\n..."
+            else:
+                texto_respaldo = mejor_documento
             return {
                 "respuesta": f"**Información encontrada en el reglamento:**\n\n{texto_respaldo}",
                 "similitud": round(mejor_similitud, 3),
@@ -336,7 +336,7 @@ class MotorChatbot:
                 "fuente": "Reglamento Oficial",
                 "modelo": "Plan B",
             }
-
+            
     def responder(self, pregunta_usuario, historial=None):
         historial = historial or []
 
