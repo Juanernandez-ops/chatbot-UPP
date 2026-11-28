@@ -2,8 +2,8 @@ import json
 import chromadb
 import os
 import time
+import google.generativeai as genai
 from dotenv import load_dotenv
-from openai import OpenAI
 from sentence_transformers import SentenceTransformer, util
 
 load_dotenv()
@@ -14,14 +14,9 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # Usamos el SDK oficial de OpenAI apuntando a Groq
-        api_key = os.getenv("GROQ_API_KEY")
-        self.cliente_ia = OpenAI(
-            base_url="https://api.groq.com/openai/v1",
-            api_key=api_key,
-            timeout=30.0,
-            max_retries=3 # Reintentos automáticos si falla la red
-        )
+        # Configurar Gemini
+        genai.configure(api_key=os.getenv("GEMINI_API_KEY"))
+        self.modelo_ia = genai.GenerativeModel('gemini-1.5-flash')
         
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
@@ -67,21 +62,15 @@ class MotorChatbot:
             }
         return None
 
-    def _llamar_groq(self, prompt_sistema, prompt_usuario):
-        """Hace la petición usando el SDK de OpenAI (mucho más estable en la nube)"""
+    def _llamar_ia(self, prompt_sistema, prompt_usuario):
+        """Llama a Gemini de forma segura"""
         try:
-            respuesta = self.cliente_ia.chat.completions.create(
-                model="llama-3.1-8b-instant", # Modelo rápido y estable de Groq
-                messages=[
-                    {"role": "system", "content": prompt_sistema},
-                    {"role": "user", "content": prompt_usuario}
-                ],
-                temperature=0.3,
-                max_tokens=500
-            )
-            return respuesta.choices[0].message.content
+            # Gemini no usa 'system prompt' directamente en el mismo formato, así que los unimos
+            prompt_completo = f"{prompt_sistema}\n\n{prompt_usuario}"
+            respuesta = self.modelo_ia.generate_content(prompt_completo)
+            return respuesta.text
         except Exception as e:
-            print(f"❌ Error con Groq: {e}")
+            print(f"❌ Error con Gemini: {e}")
             raise e
 
     def _buscar_en_documentos(self, pregunta, historial):
@@ -122,7 +111,7 @@ class MotorChatbot:
                 )
                 
                 try:
-                    texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
+                    texto_final = self._llamar_ia(prompt_sistema, prompt_usuario)
                     return {
                         "respuesta": texto_final,
                         "similitud": round(mejor_similitud, 3),
@@ -130,7 +119,7 @@ class MotorChatbot:
                         "fuente": "Reglamento Oficial"
                     }
                 except Exception as e:
-                    # PLAN B: Si Groq falla, mostramos el texto del reglamento
+                    # PLAN B: Si Gemini falla, mostramos el texto del reglamento
                     print("⚠️ IA falló. Usando Plan B (texto crudo)...")
                     texto_respaldo = mejor_documento[:800] + "..." if len(mejor_documento) > 800 else mejor_documento
                     return {
@@ -165,7 +154,7 @@ class MotorChatbot:
             )
             
             try:
-                texto_final = self._llamar_groq(prompt_sistema, prompt_usuario)
+                texto_final = self._llamar_ia(prompt_sistema, prompt_usuario)
                 return {
                     "respuesta": texto_final,
                     "similitud": 0.0,
@@ -174,7 +163,6 @@ class MotorChatbot:
                 }
             except Exception as e:
                 print(f"❌ Error en memoria IA: {e}")
-                # Si falla la memoria, pasamos al RAG
                 print("⚠️ Memoria falló. Intentando RAG...")
 
         # 3. Buscar en los documentos (RAG)
