@@ -143,18 +143,54 @@ class MotorChatbot:
                 return f"{msg['content']} {pregunta}"
         return pregunta
 
+    def _normalizar_jerga_academica(self, texto):
+        """Traduce jerga estudiantil a términos del reglamento UPP sin alterar consultas fuera de dominio."""
+        t = texto
+        reemplazos = [
+            (r"\bcuatris?\b", "cuatrimestre periodo escolar"),
+            (r"\b(?:reprob[eé]|reprobe|tron[eé]|trone)\b", "reprobar"),
+            (r"\b(?:todav[ií]a\s+la\s+libro|la\s+libro|me\s+corren|me\s+sacan)\b", "baja definitiva o regularización"),
+            (r"\bprofe(?:s)?\b", "profesor"),
+            (r"\bcalifs?\b", "calificaciones"),
+        ]
+        for patron, reemplazo in reemplazos:
+            t = re.sub(patron, reemplazo, t, flags=re.IGNORECASE)
+
+        t_lower = t.lower()
+
+        # Traducir "paso / pasar" con calificación numérica (ej. "con 6.5 ya paso la materia")
+        if re.search(r"\b(?:paso|pasar|pase|pasé|apruebo)\b", t_lower) and (
+            re.search(r"\b\d+(?:\.\d+)?\b", t_lower)
+            or re.search(r"\b(?:m[ií]nima|calificaci[oó]n|promedio)\b", t_lower)
+        ):
+            t += " calificación mínima aprobatoria escala de calificaciones"
+
+        if re.search(r"\bmaterias?\b", t_lower) and "asignatura" not in t_lower:
+            t += " asignatura"
+
+        return t
+
     def _expandir_consulta_normativa(self, pregunta):
         """Agrega términos oficiales del reglamento UPP solo para refinar los fragmentos recuperados."""
         p = pregunta.lower()
         extras = []
         if any(k in p for k in ("oportunidad", "intento", "veces", "acreditar", "reprobar", "reprobé", "reprobe")):
-            extras.append("evaluación ordinaria primera segunda ocasión regularización uno dos evaluación especial baja definitiva")
+            extras.append(
+                "evaluación ordinaria primera segunda ocasión regularización uno dos evaluación especial baja definitiva"
+            )
+        if any(k in p for k in ("3 materias", "tres materias", "4 materias", "cuatro materias", "filtro", "reprobar")):
+            extras.append("más de tres materias reprobadas filtro académico artículo 58 59 baja definitiva artículo 105")
         if any(k in p for k in ("extraordinari", "regulariz")):
             extras.append("evaluación de regularización uno dos artículo 70 71 72 73 74")
         if any(k in p for k in ("asistencia", "faltas", "derecho a evaluación", "derecho a examen")):
             extras.append("derecho evaluación ordinaria inscrito grupo artículo 68")
-        if any(k in p for k in ("estadía", "estadia", "titulación", "titulacion")):
-            extras.append("estadía profesional requisitos titulación créditos")
+        if any(k in p for k in ("estadía", "estadia", "estancia")):
+            extras.append(
+                "CAPÍTULO III DE LAS ESTANCIAS Y ESTADÍAS ARTÍCULO 111 ARTÍCULO 112 ARTÍCULO 113 "
+                "ciclo de formación área de vinculación memoria escrita"
+            )
+        if any(k in p for k in ("calificación mínima", "minima aprobatoria", "escala de calificaciones")):
+            extras.append("CAPÍTULO IX DE LA ESCALA DE CALIFICACIONES ARTÍCULO 83 calificación mínima aprobatoria siete")
         return f"{pregunta} {' '.join(extras)}".strip() if extras else None
 
     def _consultar_chroma(self, texto_consulta, n_results):
@@ -217,7 +253,9 @@ class MotorChatbot:
         if not self.pdf_disponible:
             return None
 
-        consulta_busqueda = self._contextualizar_consulta(pregunta, historial)
+        consulta_ctx = self._contextualizar_consulta(pregunta, historial)
+        consulta_busqueda = self._normalizar_jerga_academica(consulta_ctx)
+
         candidatos_base = self._consultar_chroma(consulta_busqueda, n_results=10)
         if not candidatos_base:
             return None
@@ -225,25 +263,21 @@ class MotorChatbot:
         candidatos_base.sort(key=lambda x: x[0], reverse=True)
         mejor_similitud, mejor_documento = candidatos_base[0]
 
-        # El filtro de umbral se evalúa SIEMPRE con la pregunta original sin expandir
+        # El filtro de umbral se evalúa antes de la expansión normativa
         if mejor_similitud < self.umbral_pdf:
             return None
 
-        # Combinar con búsqueda normativa si aplica y priorizar artículos sobre definiciones de glosario
+        # Penalizar definiciones del [GLOSARIO] para priorizar artículos reales y políticas de tutorías
         puntajes = {}
         for sim, doc in candidatos_base:
-            es_glosario = ("ARTÍCULO" not in doc and "[GLOSARIO]" in doc) or (
-                "ARTÍCULO" not in doc and ":" in doc[:60]
-            )
-            puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.04 if es_glosario else 0.0))
+            es_glosario = "[GLOSARIO]" in doc and "ARTÍCULO" not in doc
+            puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.14 if es_glosario else 0.0))
 
         consulta_expandida = self._expandir_consulta_normativa(consulta_busqueda)
         if consulta_expandida:
             for sim, doc in self._consultar_chroma(consulta_expandida, n_results=6):
-                es_glosario = ("ARTÍCULO" not in doc and "[GLOSARIO]" in doc) or (
-                    "ARTÍCULO" not in doc and ":" in doc[:60]
-                )
-                puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.04 if es_glosario else 0.0))
+                es_glosario = "[GLOSARIO]" in doc and "ARTÍCULO" not in doc
+                puntajes[doc] = max(puntajes.get(doc, 0.0), sim - (0.14 if es_glosario else 0.0))
 
         ordenados = sorted(puntajes.items(), key=lambda x: x[1], reverse=True)
         fragmentos_relevantes = [
@@ -260,7 +294,9 @@ class MotorChatbot:
             "Eres el asistente académico oficial de la Universidad Politécnica de Pachuca (UPP). "
             "Responde de forma clara, completa y amigable usando EXCLUSIVAMENTE los fragmentos del reglamento proporcionados. "
             "Cita el artículo o política cuando aparezca en el texto. "
-            "Si la pregunta es sobre otra universidad, temas personales del SIIUPP o no está respondida en los fragmentos, "
+            "Si la pregunta incluye una premisa o cifra incorrecta (por ejemplo, una calificación aprobatoria equivocada), corrígela con claridad usando el reglamento. "
+            "Si el reglamento cubre solo parte de la consulta, explica lo que sí establece citando los artículos y sugiere acudir a Control Escolar, Vinculación o Coordinación Académica para el resto. "
+            "Si la pregunta es sobre otra universidad, datos personales del SIIUPP o no tiene relación con los fragmentos, "
             "indica amablemente que no cuentas con esa información en el reglamento vigente y sugiere acudir a Control Escolar o a la Coordinación Académica. "
             "Nunca inventes datos, cifras ni artículos."
         )

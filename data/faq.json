@@ -2,7 +2,7 @@
   {
     "id": 1,
     "categoria": "Saludos",
-       "variantes": [
+    "variantes": [
       "hola",
       "buenos dias",
       "buenas tardes",
@@ -169,7 +169,7 @@
   {
     "id": 15,
     "categoria": "Titulación",
-       "variantes": [
+    "variantes": [
       "¿Qué necesito para titularme?",
       "¿Cómo saco mi título?",
       "Requisitos de titulación",
@@ -180,7 +180,7 @@
     ],
     "respuesta": "Para titularte necesitas cumplir el 100% de los créditos, terminar tu servicio social, haber concluido tu estadía, no tener adeudos y realizar los pagos correspondientes (Artículos 120 y 121). El trámite lo haces directamente en el DSE."
   },
-   {
+  {
     "id": 16,
     "categoria": "Materias Reprobadas",
     "variantes": [
@@ -192,5 +192,41 @@
       "troné una materia"
     ],
     "respuesta": "Si reprobaste una materia, tienes la opción de presentar un examen extraordinario o recursarla. Te recomiendo revisar tu kardex para ver tu situación y acercarte a tu tutor para armar un plan de acción y no acumular más de tres materias reprobadas."
+  },
+  {
+    "id": 17,
+    "categoria": "Calificaciones",
+    "variantes": [
+      "¿Cuál es la calificación mínima aprobatoria en la UPP?",
+      "¿Con cuánto se pasa una materia en la UPP?",
+      "¿Cuál es la mínima para pasar una materia?",
+      "¿Qué escala de calificaciones maneja la UPP?",
+      "calificación mínima aprobatoria artículo 83"
+    ],
+    "respuesta": "Según el Artículo 83 del Reglamento Académico, la escala numérica de evaluación en la UPP es de 0 a 10 y la calificación mínima aprobatoria es de 7 (siete)."
+  },
+  {
+    "id": 18,
+    "categoria": "Estadía",
+    "variantes": [
+      "¿Cuáles son los requisitos para realizar la estadía profesional?",
+      "¿Cuándo se hace la estadía en la UPP?",
+      "¿Dónde puedo hacer mi estadía profesional?",
+      "¿Qué dice el reglamento sobre la estadía?",
+      "requisitos de estadía"
+    ],
+    "respuesta": "De acuerdo con los Artículos 111, 112 y 113 del Reglamento Académico:\n- **Cuándo se realiza:** al concluir el segundo ciclo de formación (Profesional Asociado) o el tercer ciclo de formación (Licenciatura), con la duración establecida en tu Plan de Estudios.\n- **Dónde:** en la UPP o en organizaciones públicas o privadas del sector productivo, de servicios o de investigación acordes a tu perfil profesional.\n- **Documentación:** debe documentarse mediante una memoria escrita conforme a los lineamientos de la Dirección de la División de Estudios Profesionales.\n- **Gestión:** el área de vinculación coordina su control y seguimiento; acércate a Vinculación o a tu Dirección de Programa Educativo para confirmar requisitos administrativos y fechas vigentes."
+  },
+  {
+    "id": 19,
+    "categoria": "SIIUPP",
+    "variantes": [
+      "¿Me puedes decir mis calificaciones del SIIUPP de este cuatrimestre?",
+      "¿Puedes revisar mis calificaciones en el SIIUPP?",
+      "¿Cuál es mi promedio actual en el SIIUPP?",
+      "ver mi kardex o boleta del SIIUPP",
+      "consultar mis calificaciones personales"
+    ],
+    "respuesta": "No tengo acceso a tu cuenta ni a datos personales del SIIUPP (como calificaciones, promedio o kardex). Para consultarlos debes iniciar sesión directamente en el SIIUPP o acudir a Control Escolar."
   }
 ]
