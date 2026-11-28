@@ -45,7 +45,7 @@
     }
     header h1 { font-size: 1.2rem; font-weight: 600; }
     header p { font-size: 0.85rem; opacity: 0.85; }
-    
+
     main {
       flex: 1;
       display: flex;
@@ -57,7 +57,7 @@
       box-shadow: 0 0 20px rgba(0,0,0,0.05);
       overflow: hidden;
     }
-    
+
     #chat {
       flex: 1;
       padding: 1.5rem;
@@ -67,7 +67,7 @@
       gap: 1rem;
       background-color: #efeae2;
     }
-    
+
     article.mensaje {
       max-width: 75%;
       padding: 0.8rem 1rem;
@@ -76,9 +76,10 @@
       line-height: 1.5;
       box-shadow: 0 1px 2px rgba(0,0,0,0.1);
       animation: fadeIn 0.3s ease;
+      word-wrap: break-word;
     }
     @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
-    
+
     article.mensaje.usuario {
       background-color: #d9fdd3;
       align-self: flex-end;
@@ -94,24 +95,27 @@
       font-weight: 700;
       color: var(--primario);
       text-transform: uppercase;
-      margin-bottom: 0.3rem;
+      margin-bottom: 0.35rem;
       display: block;
       letter-spacing: 0.5px;
+    }
+    article.mensaje .meta {
+      margin-top: 0.5rem;
+      display: flex;
+      justify-content: flex-end;
     }
     mark.similitud {
       background-color: #fff9c4;
       color: #f57f17;
       font-size: 0.7rem;
-      padding: 0.1rem 0.4rem;
+      padding: 0.15rem 0.45rem;
       border-radius: 4px;
-      margin-left: 0.5rem;
       display: inline-block;
-      margin-top: 0.5rem;
     }
-    
+
     .entrada {
       display: flex;
-      padding: 1rem 1.5rem;
+      padding: 0.9rem 1.5rem 0.6rem;
       background: #f0f2f5;
       border-top: 1px solid #e0e0e0;
       gap: 0.5rem;
@@ -138,6 +142,14 @@
     }
     .entrada button:hover { transform: scale(1.05); }
     .entrada button:disabled { background-color: #b39ddb; cursor: not-allowed; }
+
+    .aviso {
+      background: #f0f2f5;
+      color: #666;
+      font-size: 0.72rem;
+      text-align: center;
+      padding: 0 1rem 0.6rem;
+    }
   </style>
 </head>
 <body>
@@ -146,79 +158,99 @@
     <div class="avatar">🎓</div>
     <div>
       <h1>Asistente Académico UPP</h1>
-      <p>En línea · Resuelve tus dudas escolares</p>
+      <p>En línea · Consulta normativa estudiantil</p>
     </div>
   </header>
 
   <main>
     <div id="chat" role="log" aria-live="polite"></div>
     <form class="entrada" onsubmit="enviar(event)">
-      <input id="pregunta" type="text" placeholder="Escribe tu duda aquí..." autocomplete="off" aria-label="Escribe tu pregunta" />
+      <input id="pregunta" type="text" maxlength="500" placeholder="Escribe tu duda sobre el reglamento aquí..." autocomplete="off" aria-label="Escribe tu pregunta" />
       <button id="btn-enviar" type="submit">Enviar</button>
     </form>
+    <p class="aviso">Información de carácter orientativo basada en el reglamento oficial de la UPP. Para trámites o casos particulares, acude a Control Escolar.</p>
   </main>
 
   <script>
     const chat = document.getElementById("chat");
     const input = document.getElementById("pregunta");
     const btn = document.getElementById("btn-enviar");
-    let historial = []; 
+    let historial = [];
 
-    window.addEventListener('DOMContentLoaded', () => {
-      agregarMensaje("¡Hola! Qué gusto saludarte. Soy el asistente virtual de la UPP. Puedo ayudarte con dudas sobre tutorías, filtros académicos, exámenes, calificaciones o bajas. ¿Qué necesitas saber hoy?", "bot", null, "Bienvenida");
+    window.addEventListener("DOMContentLoaded", () => {
+      agregarMensaje(
+        "¡Hola! Qué gusto saludarte. Soy el asistente virtual de la UPP. Puedo ayudarte con dudas sobre tutorías, filtros académicos, exámenes, calificaciones o bajas. ¿Qué necesitas saber hoy?",
+        "bot",
+        null,
+        "Bienvenida"
+      );
     });
+
+    function escaparHTML(str) {
+      return str
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function agregarMensaje(texto, tipo, similitud, tema) {
       const art = document.createElement("article");
       art.className = "mensaje " + tipo;
-      
+
       if (tema) {
         const spanTema = document.createElement("span");
         spanTema.className = "tema";
         spanTema.textContent = tema;
         art.appendChild(spanTema);
       }
-      
-      const textoHTML = texto
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/\n/g, '<br>');
-      art.innerHTML += textoHTML;
-      
-      if (similitud !== undefined && similitud !== null) {
+
+      const cuerpo = document.createElement("div");
+      const textoSeguro = escaparHTML(texto)
+        .replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>")
+        .replace(/\n/g, "<br>");
+      cuerpo.innerHTML = textoSeguro;
+      art.appendChild(cuerpo);
+
+      if (typeof similitud === "number" && similitud > 0) {
+        const meta = document.createElement("div");
+        meta.className = "meta";
         const mark = document.createElement("mark");
         mark.className = "similitud";
         mark.textContent = "Similitud: " + similitud;
-        art.appendChild(mark);
+        meta.appendChild(mark);
+        art.appendChild(meta);
       }
-      
+
       chat.appendChild(art);
       chat.scrollTop = chat.scrollHeight;
     }
 
     async function enviar(event) {
       if (event) event.preventDefault();
-      
+
       const texto = input.value.trim();
       if (!texto) return;
-      
+
+      const historialPrevio = historial.slice(-6);
       historial.push({ role: "user", content: texto });
       agregarMensaje(texto, "usuario");
       input.value = "";
       btn.disabled = true;
-      
+
       try {
         const res = await fetch("/preguntar", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ 
+          body: JSON.stringify({
             pregunta: texto,
-            historial: historial 
+            historial: historialPrevio
           })
         });
         const data = await res.json();
-        
+
         historial.push({ role: "assistant", content: data.respuesta });
-        
         agregarMensaje(data.respuesta, "bot", data.similitud, data.tema);
       } catch (e) {
         agregarMensaje("Error de conexión con el servidor.", "bot");
@@ -227,13 +259,6 @@
         input.focus();
       }
     }
-
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && !e.shiftKey) { 
-        e.preventDefault(); 
-        enviar(); 
-      }
-    });
   </script>
 </body>
 </html>
