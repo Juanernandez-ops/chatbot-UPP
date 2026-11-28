@@ -180,7 +180,7 @@
     ],
     "respuesta": "Para titularte necesitas cumplir el 100% de los créditos, terminar tu servicio social, haber concluido tu estadía, no tener adeudos y realizar los pagos correspondientes (Artículos 120 y 121). El trámite lo haces directamente en el DSE."
   },
-    {
+   {
     "id": 16,
     "categoria": "Materias Reprobadas",
     "variantes": [
@@ -189,12 +189,7 @@
       "tengo una materia reprobada",
       "no pasé una materia",
       "como puedo pasar una materia que reprobé",
-      "troné una materia",
-      "cuanto tiempo tengo para hacer esto",
-      "que plazo tengo para un extraordinario",
-      "porque me pueden expulsar de la escuela",
-      "causas de baja definitiva",
-      "me pueden correr por reprobar"
+      "troné una materia"
     ],
     "respuesta": "Si reprobaste una materia, tienes la opción de presentar un examen extraordinario o recursarla. Te recomiendo revisar tu kardex para ver tu situación y acercarte a tu tutor para armar un plan de acción y no acumular más de tres materias reprobadas."
   }
