@@ -1,6 +1,7 @@
 import json
 import chromadb
 import os
+import time
 from dotenv import load_dotenv
 from groq import Groq
 from sentence_transformers import SentenceTransformer, util
@@ -13,18 +14,15 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # 1. Configuración de Groq (Agregamos timeout de 60s para evitar Connection Error)
         api_key = os.getenv("GROQ_API_KEY")
         self.cliente_ia = Groq(api_key=api_key, timeout=60.0)
         
-        # 2. Cargar el JSON (Respuestas rápidas)
         self.faq = self._cargar_faq(ruta_faq)
         self.variantes = []
         self.respuestas = []
         self.temas = []
         self._construir_indice()
         
-        # 3. Conectar con los documentos (RAG)
         print("🔍 Iniciando conexión con la base de datos...")
         try:
             ruta_absoluta_db = os.path.abspath(ruta_db)
@@ -100,82 +98,90 @@ class MotorChatbot:
                     f"Pregunta actual del alumno: {pregunta}"
                 )
                 
-                try:
-                    respuesta_ia = self.cliente_ia.chat.completions.create(
-                        messages=[
-                            {"role": "system", "content": prompt_sistema},
-                            {"role": "user", "content": prompt_usuario}
-                        ],
-                        model="openai/gpt-oss-20b", # Usamos el modelo rápido
-                        temperature=0.3,
-                        max_tokens=500
-                    )
-                    texto_final = respuesta_ia.choices[0].message.content
-                    return {
-                        "respuesta": texto_final,
-                        "similitud": round(mejor_similitud, 3),
-                        "tema": "Respuesta Inteligente",
-                        "fuente": "Reglamento Oficial"
-                    }
-                except Exception as e:
-                    print(f"❌ ERROR CON GROQ (RAG): {e}")
-                    return {
-                        "respuesta": f"⚠️ Error de conexión al leer el reglamento: {e}",
-                        "similitud": round(mejor_similitud, 3),
-                        "tema": "Error de IA",
-                        "fuente": "Error"
-                    }
+                # Intentar conectar con Groq (hasta 2 intentos)
+                for intento in range(2):
+                    try:
+                        respuesta_ia = self.cliente_ia.chat.completions.create(
+                            messages=[
+                                {"role": "system", "content": prompt_sistema},
+                                {"role": "user", "content": prompt_usuario}
+                            ],
+                            model="openai/gpt-oss-20b",
+                            temperature=0.3,
+                            max_tokens=500
+                        )
+                        texto_final = respuesta_ia.choices[0].message.content
+                        return {
+                            "respuesta": texto_final,
+                            "similitud": round(mejor_similitud, 3),
+                            "tema": "Respuesta Inteligente",
+                            "fuente": "Reglamento Oficial"
+                        }
+                    except Exception as e:
+                        print(f"❌ Intento {intento+1} fallido (RAG): {e}")
+                        if intento == 0:
+                            time.sleep(2) # Esperar 2 segundos antes de reintentar
+                        else:
+                            # Si fallan los 2 intentos, mostramos mensaje profesional
+                            return {
+                                "respuesta": "Lo siento, en este momento estoy teniendo problemas para consultar el reglamento. Por favor, intenta de nuevo en un par de minutos o acude a Control Escolar.",
+                                "similitud": round(mejor_similitud, 3),
+                                "tema": "Aviso del Sistema",
+                                "fuente": "Sistema"
+                            }
         return None
 
     def responder(self, pregunta_usuario, historial=[]):
-        # 1. Buscar en el JSON (rápido)
         res_faq = self._buscar_en_faq(pregunta_usuario)
         if res_faq:
             return res_faq
         
-        # 2. Si la pregunta es corta, usamos la IA con el historial (Memoria)
         if len(pregunta_usuario.split()) <= 4 and historial:
             print("🤖 Pregunta corta detectada. Usando IA con memoria...")
-            try:
-                contexto_historial = ""
-                for msg in historial[-4:]:
-                    rol = "Alumno" if msg["role"] == "user" else "Asistente"
-                    contexto_historial += f"{rol}: {msg['content']}\n"
-                    
-                prompt = (
-                    f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
-                    f"El alumno pregunta: '{pregunta_usuario}'. Responde de forma coherente usando el contexto de la conversación anterior. "
-                    f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
-                )
+            
+            contexto_historial = ""
+            for msg in historial[-4:]:
+                rol = "Alumno" if msg["role"] == "user" else "Asistente"
+                contexto_historial += f"{rol}: {msg['content']}\n"
                 
-                respuesta_ia = self.cliente_ia.chat.completions.create(
-                    messages=[{"role": "user", "content": prompt}],
-                    model="openai/gpt-oss-20b", # Usamos el mismo modelo rápido
-                    temperature=0.4,
-                    max_tokens=300
-                )
-                return {
-                    "respuesta": respuesta_ia.choices[0].message.content,
-                    "similitud": 0.0,
-                    "tema": "Respuesta con Memoria",
-                    "fuente": "IA"
-                }
-            except Exception as e:
-                print(f"❌ Error en memoria IA: {e}")
-                # SI FALLA LA MEMORIA, SE LO DECIMOS AL USUARIO
-                return {
-                    "respuesta": f"⚠️ Error de conexión con la IA de memoria: {e}",
-                    "similitud": 0.0,
-                    "tema": "Error de IA",
-                    "fuente": "Error"
-                }
+            prompt = (
+                f"Eres un asistente académico de la UPP. Basándote en esta conversación:\n{contexto_historial}\n\n"
+                f"El alumno pregunta: '{pregunta_usuario}'. Responde de forma coherente usando el contexto de la conversación anterior. "
+                f"Si no sabes la respuesta, sugiere contactar a Control Escolar."
+            )
+            
+            # Intentar conectar con Groq (hasta 2 intentos)
+            for intento in range(2):
+                try:
+                    respuesta_ia = self.cliente_ia.chat.completions.create(
+                        messages=[{"role": "user", "content": prompt}],
+                        model="openai/gpt-oss-20b",
+                        temperature=0.4,
+                        max_tokens=300
+                    )
+                    return {
+                        "respuesta": respuesta_ia.choices[0].message.content,
+                        "similitud": 0.0,
+                        "tema": "Respuesta con Memoria",
+                        "fuente": "IA"
+                    }
+                except Exception as e:
+                    print(f"❌ Intento {intento+1} fallido (Memoria): {e}")
+                    if intento == 0:
+                        time.sleep(2) # Esperar 2 segundos antes de reintentar
+                    else:
+                        # Si fallan los 2 intentos, mostramos mensaje profesional
+                        return {
+                            "respuesta": "Entiendo tu pregunta, pero en este momento no puedo recordar el contexto anterior. ¿Podrías darme un poco más de detalle o preguntar de otra forma?",
+                            "similitud": 0.0,
+                            "tema": "Aviso del Sistema",
+                            "fuente": "Sistema"
+                        }
 
-        # 3. Buscar en los documentos (RAG)
         res_doc = self._buscar_en_documentos(pregunta_usuario, historial)
         if res_doc:
             return res_doc
         
-        # 4. Fallback final
         return {
             "respuesta": "No tengo información sobre eso. Te recomiendo contactar a Control Escolar o a tu Coordinación.",
             "similitud": 0.0,
