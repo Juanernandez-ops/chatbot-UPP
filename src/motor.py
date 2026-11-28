@@ -13,7 +13,7 @@ class MotorChatbot:
         self.umbral_pdf = umbral_pdf
         self.modelo = SentenceTransformer('paraphrase-multilingual-MiniLM-L12-v2')
         
-        # Nueva inicialización del cliente de Gemini
+        # Inicialización del cliente de Google Gemini
         self.cliente_ia = genai.Client(api_key=os.getenv("GEMINI_API_KEY"))
         
         self.faq = self._cargar_faq(ruta_faq)
@@ -61,12 +61,11 @@ class MotorChatbot:
         return None
 
     def _llamar_ia(self, prompt_sistema, prompt_usuario):
-        """Llama a Gemini usando la nueva SDK google-genai"""
+        """Llama a Gemini usando la nueva SDK google-genai con el modelo 3.8 Flash"""
         try:
             prompt_completo = f"{prompt_sistema}\n\n{prompt_usuario}"
-            # Nueva forma de llamar al modelo
             respuesta = self.cliente_ia.models.generate_content(
-                model="gemini-1.5-flash",
+                model="gemini-3.8-flash", # Modelo actualizado
                 contents=prompt_completo
             )
             return respuesta.text

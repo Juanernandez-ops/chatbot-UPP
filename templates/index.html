@@ -162,7 +162,7 @@
     const chat = document.getElementById("chat");
     const input = document.getElementById("pregunta");
     const btn = document.getElementById("btn-enviar");
-    let historial = []; // Variable global para guardar la conversación
+    let historial = []; 
 
     window.addEventListener('DOMContentLoaded', () => {
       agregarMensaje("¡Hola! Qué gusto saludarte. Soy el asistente virtual de la UPP. Puedo ayudarte con dudas sobre tutorías, filtros académicos, exámenes, calificaciones o bajas. ¿Qué necesitas saber hoy?", "bot", null, "Bienvenida");
@@ -179,7 +179,6 @@
         art.appendChild(spanTema);
       }
       
-      // Convertir **texto** en negritas y saltos de línea en <br>
       const textoHTML = texto
         .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
         .replace(/\n/g, '<br>');
@@ -202,7 +201,6 @@
       const texto = input.value.trim();
       if (!texto) return;
       
-      // Agregar al historial y a la pantalla
       historial.push({ role: "user", content: texto });
       agregarMensaje(texto, "usuario");
       input.value = "";
@@ -214,12 +212,11 @@
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ 
             pregunta: texto,
-            historial: historial // Enviamos todo el historial
+            historial: historial 
           })
         });
         const data = await res.json();
         
-        // Guardar respuesta del bot en el historial
         historial.push({ role: "assistant", content: data.respuesta });
         
         agregarMensaje(data.respuesta, "bot", data.similitud, data.tema);
